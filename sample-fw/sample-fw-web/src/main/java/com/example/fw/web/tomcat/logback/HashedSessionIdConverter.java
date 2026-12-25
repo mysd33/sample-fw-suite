@@ -1,19 +1,18 @@
 package com.example.fw.web.tomcat.logback;
 
+import ch.qos.logback.access.common.pattern.AccessConverter;
+import ch.qos.logback.access.common.spi.IAccessEvent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-
 import org.apache.commons.lang3.StringUtils;
-
-import ch.qos.logback.access.common.pattern.AccessConverter;
-import ch.qos.logback.access.common.spi.IAccessEvent;
 
 /// セッションIDをハッシュ化して出力する[AccessConverter]。<br>
 ///
 /// セッションIDが平文でログに出力されると、セキュリティ上好ましくないことから、セッションIDをハッシュ化して出力する。<br>
 public class HashedSessionIdConverter extends AccessConverter {
+
     // ハッシュアルゴリズム
     private static final String SHA_256 = "SHA-256";
     // Spring Session利用の場合は、CookieよりSESSIONを取得する必要がある
@@ -54,9 +53,20 @@ public class HashedSessionIdConverter extends AccessConverter {
         DIGEST.remove();
     }
 
-    // ハッシュ化してHEX形式で出力する
+    /// ハッシュ化してHEX形式で出力する
     private String hash(String sessionId) {
-        byte[] hash = DIGEST.get().digest(sessionId.getBytes(StandardCharsets.UTF_8));
+        MessageDigest digest = DIGEST.get();
+        if (digest == null) {
+            return maskSessionIdWithFallback(sessionId);
+        }
+        byte[] hash = digest.digest(sessionId.getBytes(StandardCharsets.UTF_8));
         return HEX_FORMAT.formatHex(hash);
     }
+
+    /// ハッシュ化に失敗した場合は、セッションIDの先頭4文字を残してマスクする
+    private String maskSessionIdWithFallback(String sessionId) {
+        return "[HASH_FAILED]" + sessionId.substring(0, Math.min(4, sessionId.length()))
+            + "****";
+    }
+
 }
